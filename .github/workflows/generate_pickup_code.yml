@@ -62,7 +62,13 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ]; then
             # Every new order file THIS push actually added — not just
             # "newest file in the folder", which races with other pushes.
-            FILES=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} -- 'order_consolidation/orders_*.json')
+            # --diff-filter=AM: only Added/Modified files. Without it, a
+            # cleanup commit that DELETES old order files would list them
+            # here and this job would try to process files that are gone.
+            FILES=$(git diff --name-only --diff-filter=AM ${{ github.event.before }} ${{ github.sha }} -- 'order_consolidation/orders_*.json')
+            # A push that only DELETED order files (cleanup) has nothing to
+            # process — stop here instead of falling back to the newest file.
+            if [ -z "$FILES" ]; then echo "ℹ️ Push added no order files (deletions only) — nothing to do."; exit 0; fi
           fi
           # Manual runs (workflow_dispatch) have no push diff to compare —
           # fall back to newest file in the folder.
