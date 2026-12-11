@@ -129,13 +129,15 @@ async function main() {
 
   const alerts = [];
   const summary = [];
+  let missing = 0;
 
   for (const [funId, name] of Object.entries(LOCATIONS)) {
     const d = devices.find((x) => String(x.funId) === funId);
     const prev = state[funId] || {};
 
     if (!d) {
-      summary.push(`${name} (${funId}): NOT FOUND in device list`);
+      summary.push(`⚠️ ${name} (${funId}): NOT FOUND in XZY device list`);
+      missing++;
       continue;
     }
 
@@ -157,7 +159,7 @@ async function main() {
           subject: `🔴 CovaMarket: ${name} locker is OFFLINE`,
           text:
             `${name} locker (machine ${funId}) is OFFLINE as of ${myt(now)} MYT.\n` +
-            `XZY last update from the machine: ${lastSeen}.\n\n` +
+            `XZY record last updated: ${lastSeen}.\n\n` +
             `Customers cannot redeem pickup codes while it is offline.\n` +
             `Please check on site: power plug / plug point, WiFi router, and that nobody has unplugged it.`,
         });
@@ -167,7 +169,7 @@ async function main() {
           subject: `🔴 Reminder: ${name} locker still OFFLINE (${duration(now - prev.offlineSince)})`,
           text:
             `${name} locker (machine ${funId}) has been OFFLINE since ${myt(prev.offlineSince)} MYT ` +
-            `(${duration(now - prev.offlineSince)}).\nXZY last update from the machine: ${lastSeen}.`,
+            `(${duration(now - prev.offlineSince)}).\nXZY record last updated: ${lastSeen}.`,
         });
       }
     } else if (prev.status === 'offline') {
@@ -191,6 +193,11 @@ async function main() {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Locker status — ${myt(now)} MYT\n\n` + summary.map((s) => `- ${s}`).join('\n') + '\n');
   }
 
+  if (missing) {
+    console.error(`\n❌ ${missing} machine(s) missing from the XZY response — treating as an API problem, no status change recorded.`);
+    process.exit(1);
+  }
+
   if (DRY_RUN) {
     console.log(`\nDRY RUN — ${alerts.length} alert(s) would be sent, state not saved.`);
     alerts.forEach((a) => console.log(`  • ${a.subject}`));
@@ -202,9 +209,15 @@ async function main() {
     return;
   }
 
+  let failed = 0;
   for (const a of alerts) {
     const ok = await sendEmail(a.subject, a.text);
+    if (!ok) failed++;
     console.log(`${ok ? '📧 Sent' : '⚠️  Email FAILED'}: ${a.subject}`);
+  }
+  if (failed) {
+    console.error(`\n❌ ${failed} alert email(s) failed — status NOT saved, so the next run will try again.`);
+    process.exit(1);
   }
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n');
