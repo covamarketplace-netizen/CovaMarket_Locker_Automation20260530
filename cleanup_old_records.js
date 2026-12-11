@@ -37,6 +37,11 @@ const path = require('path');
 const ROOT = __dirname;
 const APPLY = process.argv.includes('--apply');
 const RETENTION_DAYS = parseInt(process.env.RETENTION_DAYS || '30', 10);
+// Guard: a typo like "3" or "abc" must never wipe recent/live records.
+if (!Number.isInteger(RETENTION_DAYS) || RETENTION_DAYS < 7) {
+  console.error(`❌ RETENTION_DAYS must be a whole number >= 7 (got "${process.env.RETENTION_DAYS}"). Nothing changed.`);
+  process.exit(1);
+}
 
 const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
 
