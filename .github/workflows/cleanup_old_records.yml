@@ -1,0 +1,73 @@
+name: Cleanup Old Records
+
+# Monthly prune of date-stamped files / JSON keys older than 30 days.
+# Runs 3:17 AM MYT on the 1st (19:17 UTC on the last day before) — the
+# quietest window: after the 11:30 PM nightly jobs, before Slot 1 at 7:30 AM.
+# Git history keeps everything deleted here.
+on:
+  schedule:
+    - cron: '17 19 1 * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (list what would be deleted, change nothing)'
+        type: boolean
+        default: true
+      retention_days:
+        description: 'Days of records to keep'
+        default: '30'
+
+concurrency:
+  group: cleanup-old-records
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Dry run
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        env:
+          RETENTION_DAYS: ${{ inputs.retention_days || '30' }}
+        run: node cleanup_old_records.js
+
+      - name: Prune and commit
+        if: ${{ github.event_name == 'schedule' || !inputs.dry_run }}
+        env:
+          RETENTION_DAYS: ${{ inputs.retention_days || '30' }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # The prune is fully re-derivable, so on a push race we simply
+          # reset to the newest main and redo it — never merge stale JSON.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            node cleanup_old_records.js --apply
+            git add -A advance_queue order_consolidation orders pickup_codes
+            if git diff --staged --quiet; then
+              echo "Nothing to clean."
+              exit 0
+            fi
+            # [skip ci] is REQUIRED: deleting order_consolidation/orders_*.json
+            # matches generate_pickup_code.yml's push path filter.
+            git commit -m "Auto: monthly cleanup, keep last ${RETENTION_DAYS} days [skip ci]"
+            if git push origin HEAD:main; then
+              echo "✅ Cleanup pushed (attempt $attempt)."
+              exit 0
+            fi
+            echo "Push rejected, retrying in 15s..."
+            sleep 15
+          done
+          echo "❌ Could not push after 5 attempts."
+          exit 1
