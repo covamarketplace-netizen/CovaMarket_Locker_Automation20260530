@@ -1,9 +1,15 @@
 name: Cleanup Old Records
 
 # Monthly prune of date-stamped files / JSON keys older than 30 days.
-# Runs 3:17 AM MYT on the 1st (19:17 UTC on the last day before) — the
+# Cron is UTC: 19:17 UTC on the 1st = 3:17 AM MYT on the 2nd — the
 # quietest window: after the 11:30 PM nightly jobs, before Slot 1 at 7:30 AM.
 # Git history keeps everything deleted here.
+#
+# Why this can't trigger generate_pickup_code.yml (whose push filter
+# matches deleted order_consolidation files too):
+#   1. Pushes made with the default GITHUB_TOKEN never trigger other
+#      workflows (GitHub rule), and
+#   2. the commit message carries [skip ci] as a second guard.
 on:
   schedule:
     - cron: '17 19 1 * *'
