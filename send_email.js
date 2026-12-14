@@ -47,12 +47,14 @@ const isInstantPickup = CONFIG.pickupTime === 'Available Now';
 const slotEndTime = CONFIG.pickupTime.includes(' - ') ? CONFIG.pickupTime.split(' - ')[1].trim() : '';
 const cutoffSuffix = slotEndTime ? `, ${slotEndTime}` : '';
 
+// Advance Pickup: slot disclaimer (requested 14 Dec 2026) — the code is
+// only for the customer's designated slot, so say so plainly and show it.
 const collectByText = isInstantPickup
   ? 'Please collect your order today.'
-  : `Please collect your order by <strong>${escHtml(CONFIG.pickupDate)}${escHtml(cutoffSuffix)}</strong>.`;
+  : `This code is only active within your designated pickup slot: <strong>${escHtml(CONFIG.pickupDate)}, ${escHtml(CONFIG.pickupTime)}</strong>. Please collect your order within this time.`;
 const collectByTextPlain = isInstantPickup
   ? 'Please collect your order today.'
-  : `Please collect your order by ${CONFIG.pickupDate}${cutoffSuffix}.`;
+  : `This code is only active within your designated pickup slot: ${CONFIG.pickupDate}, ${CONFIG.pickupTime}. Please collect your order within this time.`;
 
 // ── Build email HTML ──────────────────────────────────────────────────────────
 async function buildEmail() {
